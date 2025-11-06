@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Herramientas — Juego de Nombres</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b0f14">
+<!-- Confetti -->
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+<!-- jsPDF para descargar PDF -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha512-+h2P6bZ0q7tH+P20boz2zKx3fNN0Qk0btQAj6u2m7yQ4Lx1Wg6iQ0b8yJQWf4iNwYhH4YlP0aH0GQwq0gS4Q6A==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<style>
+  :root{
+    --bg:#0b0f14;
+    --card:#141b23;
+    --muted:#8aa0b2;
+    --accent:#4ade80;
+    --danger:#ef4444;
+    --text:#e6eef6;
+    --button:#1f2937;
+    --buttonHover:#2b3646;
+    --ring:#60a5fa;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:linear-gradient(180deg,#0a0e13,#0b1220 40%,#0b0f14);
+    color:var(--text); font-family:Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, "Noto Sans", "Helvetica Neue", sans-serif;
+    min-height:100svh; display:flex; align-items:center; justify-content:center; padding:16px;
+  }
+  .app{ width:min(1100px,100%); display:grid; gap:16px; grid-template-columns:1fr; }
+  header{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  h1{font-size:clamp(20px,3vw,28px); margin:0; letter-spacing:.3px}
+  .toolbar{display:flex; gap:8px; align-items:center}
+  button, .ghost{
+    background:var(--button); color:var(--text); border:1px solid #2a3342; border-radius:14px; 
+    padding:10px 14px; cursor:pointer; transition:.15s ease; font-weight:600
+  }
+  button:hover{background:var(--buttonHover)}
+  .ghost{background:transparent}
+  .card{
+    background:var(--card); border:1px solid #223042; border-radius:18px; padding:16px;
+    box-shadow:0 10px 30px rgba(0,0,0,.25);
+  }
+  .game{ display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width:900px){ .game{grid-template-columns:1fr} }
+  .imageWrap{
+    background:#0f1622; border:1px dashed #2a3b52; border-radius:16px;
+    display:flex; align-items:center; justify-content:center; padding:16px; min-height:320px;
+    position:relative; overflow:hidden;
+  }
+  .imageWrap img{ max-width:100%; max-height:400px; object-fit:contain; filter:drop-shadow(0 6px 24px rgba(0,0,0,.35)); }
+  .progress{ display:flex; gap:6px; flex-wrap:wrap; margin-top:10px }
+  .dot{ width:12px; height:12px; border-radius:50%; background:#243244; border:1px solid #31455d; opacity:.8 }
+  .dot.active{background:#446991}
+  .options{display:grid; grid-template-columns:1fr; gap:10px}
+  .optionBtn{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    background:#101826; border:2px solid #1f2d41; border-radius:14px; padding:12px 14px; font-weight:700;
+    text-align:left; position:relative; isolation:isolate;
+  }
+  .optionBtn.correct{border-color:var(--accent); box-shadow:0 0 0 3px rgba(74,222,128,.2)}
+  .optionBtn.wrong{border-color:var(--danger); box-shadow:0 0 0 3px rgba(239,68,68,.18)}
+  .optionLabel{font-size:clamp(14px,2.1vw,18px)}
+  .pill{ font-size:12px; background:#0e1521; color:var(--muted); border:1px solid #223042; border-radius:999px; padding:4px 8px; }
+  .footerRow{ display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; align-items:center; margin-top:12px }
+  .status{ font-size:14px; color:var(--muted) }
+  .kbd{ border:1px solid #2a3b52; background:#0e1521; border-radius:6px; padding:2px 6px; font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+  .modal{ position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:center; justify-content:center; padding:16px; z-index:40; }
+  .modal.active{display:flex}
+  .modalCard{width:min(700px,100%); background:var(--card); border:1px solid #223042; border-radius:18px; padding:16px}
+  .modalCard h2{margin:0 0 8px 0}
+  .grid-2{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  @media (max-width:700px){ .grid-2{grid-template-columns:1fr} }
+  .small{font-size:13px; color:var(--muted)}
+  .success{color:var(--accent)}
+  .danger{color:var(--danger)}
+  .divider{height:1px; background:#223042; margin:12px 0}
+  .select, select{width:100%; padding:10px 12px; background:#0f1622; color:var(--text); border:1px solid #2a3b52; border-radius:10px}
+</style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Herramientas — Juego de Nombres</h1>
+      <div class="toolbar">
+        <button id="btnSettings" title="Configuración de voz">⚙️ Settings</button>
+        <button id="btnDescargar" class="ghost" title="Descargar resumen en PDF">📄 Descargar PDF</button>
+        <button id="btnReiniciar" class="ghost" title="Reiniciar juego">🔁 Reiniciar</button>
+        <button id="btnInstalar" class="ghost" title="Instalar app">⬇️ Instalar</button>
+      </div>
+    </header>
+
+    <section class="card game">
+      <div>
+        <div class="imageWrap">
+          <img id="toolImg" alt="Herramienta" />
+        </div>
+        <div class="progress" id="progressDots"></div>
+      </div>
+
+      <div>
+        <div class="options" id="options"></div>
+        <div class="footerRow">
+          <div class="status" id="statusText">Pregunta <span id="qPos">1</span> de <span id="qTotal">—</span></div>
+          <div class="status">
+            ✅ 1er intento: <span id="sOk">0</span> &nbsp;&nbsp;|&nbsp;&nbsp; 🧠 Practicar: <span id="sPractice">0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="small">Instrucciones: toca la imagen, lee las opciones y elige el nombre correcto. Si aciertas, escucharás el nombre en voz alta y verás confeti. Puedes cambiar la voz en <span class="kbd">Settings</span>. Al terminar, descarga el resumen en PDF. La app funciona offline después de abrirla una vez con internet.</div>
+    </section>
+  </div>
+
+  <!-- Modal Settings -->
+  <div class="modal" id="modalSettings" aria-hidden="true">
+    <div class="modalCard">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h2>Configuración de Voz</h2>
+        <button id="closeSettings">✖</button>
+      </div>
+      <div class="divider"></div>
+      <div class="grid-2">
+        <div>
+          <label class="small">Voz (Español)</label>
+          <select id="voiceSelect"></select>
+        </div>
+        <div>
+          <label class="small">Velocidad</label>
+          <input id="rate" type="range" min="0.6" max="1.4" step="0.05" value="1" />
+        </div>
+      </div>
+      <div class="grid-2" style="margin-top:10px">
+        <div>
+          <label class="small">Tono</label>
+          <input id="pitch" type="range" min="0.7" max="1.3" step="0.05" value="1" />
+        </div>
+        <div style="display:flex; align-items:end; gap:8px; justify-content:flex-end;">
+          <button id="btnProbar">🔊 Probar</button>
+          <button id="btnGuardar">💾 Guardar</button>
+        </div>
+      </div>
+      <div class="small" style="margin-top:10px;">Consejo: las voces disponibles dependen de tu dispositivo/navegador. Elige alguna que diga “es-ES”, “es-MX”, “es-US” o similar.</div>
+    </div>
+  </div>
+
+  <!-- Modal Final -->
+  <div class="modal" id="modalFinal" aria-hidden="true">
+    <div class="modalCard">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h2>¡Completado! 🎉</h2>
+        <button id="closeFinal">✖</button>
+      </div>
+      <div class="divider"></div>
+      <p class="small">Resumen de la sesión:</p>
+      <div class="grid-2">
+        <div class="card" style="background:#0f1622; border-color:#1f2d39">
+          <strong class="success">Correctas al primer intento</strong>
+          <ul id="listOk"></ul>
+        </div>
+        <div class="card" style="background:#0f1622; border-color:#1f2d39">
+          <strong class="danger">Necesitan práctica</strong>
+          <ul id="listPractice"></ul>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button id="finalPDF">📄 Descargar PDF</button>
+        <button id="finalRestart">🔁 Volver a jugar</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ===== Datos (misma lista que me diste) =====
+const DATA = [
+  { name:"vaso de café", img:"https://i.imgur.com/B9rA6RL.png", speak:"vaso de café" },
+  { name:"scoop de metal", img:"https://i.imgur.com/Ix75rKr.png", speak:"scoop de metal" },
+  { name:"batidor", img:"https://i.imgur.com/lyXEHLD.png", speak:"batidor" },
+  { name:"guantes", img:"https://i.imgur.com/0MPkesA.png", speak:"guantes" },
+  { name:"servilletas", img:"https://i.imgur.com/I0iOSDq.png", speak:"servilletas" },
+  { name:"nevera", img:"https://i.imgur.com/jh3s7oe.png", speak:"nevera" },
+  { name:"agua", img:"https://i.imgur.com/Hhb0tsh.png", speak:"agua" },
+  { name:"reserva de agua", img:"https://i.imgur.com/qPouCr9.png", speak:"reserva de agua" },
+  { name:"cafetera", img:"https://i.imgur.com/m8HvCNx.png", speak:"cafetera" },
+  { name:"envudo", img:"https://i.imgur.com/fbLNew5.png", speak:"embudo" },
+  { name:"filtro", img:"https://i.imgur.com/bBCOO36.png", speak:"filtro" },
+  { name:"vaso de hielo", img:"https://i.imgur.com/mHVXE65.png", speak:"vaso de hielo" },
+  { name:"carafe", img:"https://i.imgur.com/HXk3QCH.png", speak:"jarra" },
+  { name:"café", img:"https://i.imgur.com/J1DqOcj.png", speak:"café" },
+  { name:"chocolate", img:"https://i.imgur.com/7zt1VLB.png", speak:"chocolate" },
+  { name:"marshmalleo", img:"https://i.imgur.com/tj4vdoA.png", speak:"marshmallow" },
+  { name:"syrup de chocolate", img:"https://i.imgur.com/POph9rl.png", speak:"syrup de chocolate" },
+  { name:"azucar", img:"https://i.imgur.com/zFaiT4M.png", speak:"azúcar" },
+  { name:"bandeja", img:"https://i.imgur.com/1CIYNtw.png", speak:"bandeja" },
+  { name:"scoop de plastico", img:"https://i.imgur.com/s5ndRF3.png", speak:"scoop de plástico" },
+];
+
+// ===== Estado =====
+let order = [];
+let qIndex = 0;
+let triedWrong = false;
+const firstTryHits = [];
+const needPractice = [];
+
+// ===== DOM =====
+const imgEl = document.getElementById('toolImg');
+const optionsEl = document.getElementById('options');
+const qPosEl = document.getElementById('qPos');
+const qTotalEl = document.getElementById('qTotal');
+const sOkEl = document.getElementById('sOk');
+const sPracticeEl = document.getElementById('sPractice');
+const dotsEl = document.getElementById('progressDots');
+
+const btnReiniciar = document.getElementById('btnReiniciar');
+const btnDescargar = document.getElementById('btnDescargar');
+const btnSettings = document.getElementById('btnSettings');
+const btnInstalar = document.getElementById('btnInstalar');
+
+const modalSettings = document.getElementById('modalSettings');
+const closeSettings = document.getElementById('closeSettings');
+const voiceSelect = document.getElementById('voiceSelect');
+const rateInput = document.getElementById('rate');
+const pitchInput = document.getElementById('pitch');
+const btnProbar = document.getElementById('btnProbar');
+const btnGuardar = document.getElementById('btnGuardar');
+
+const modalFinal = document.getElementById('modalFinal');
+const closeFinal = document.getElementById('closeFinal');
+const listOk = document.getElementById('listOk');
+const listPractice = document.getElementById('listPractice');
+const finalPDF = document.getElementById('finalPDF');
+const finalRestart = document.getElementById('finalRestart');
+
+// ===== Utils =====
+const shuffle = arr => arr.map(v=>[Math.random(),v]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+
+function buildOrder(){
+  order = shuffle([...DATA.keys()]);
+  qTotalEl.textContent = order.length;
+  qIndex = 0;
+  triedWrong = false;
+  firstTryHits.length = 0;
+  needPractice.length = 0;
+  updateScoreUI();
+  renderDots();
+}
+
+function renderDots(){
+  dotsEl.innerHTML = '';
+  order.forEach((_,i)=>{
+    const d = document.createElement('div');
+    d.className = 'dot' + (i===qIndex?' active':'');
+    dotsEl.appendChild(d);
+  });
+}
+
+function sampleOptions(correctIdx){
+  const allIdx = DATA.map((_,i)=>i).filter(i=>i!==correctIdx);
+  const randomOthers = shuffle(allIdx).slice(0,4);
+  const five = shuffle([correctIdx, ...randomOthers]);
+  return five;
+}
+
+function speak(text){
+  if(!('speechSynthesis' in window)) return;
+  const utter = new SpeechSynthesisUtterance(text);
+  const stored = JSON.parse(localStorage.getItem('voicePrefs')||'{}');
+  const vList = speechSynthesis.getVoices();
+  if(stored.voiceURI){
+    const v = vList.find(v=>v.voiceURI===stored.voiceURI);
+    if(v) utter.voice = v;
+  } else {
+    const v = vList.find(v=>v.lang?.toLowerCase().startsWith('es'));
+    if(v) utter.voice = v;
+  }
+  utter.rate = Number(stored.rate ?? 1);
+  utter.pitch = Number(stored.pitch ?? 1);
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utter);
+}
+
+function confettiBurst(){
+  if(typeof confetti !== 'function') return;
+  confetti({ particleCount: 90, spread: 65, origin: { y: 0.6 } });
+}
+
+function renderQuestion(){
+  renderDots();
+  const dataIdx = order[qIndex];
+  const item = DATA[dataIdx];
+  imgEl.src = item.img;
+  imgEl.alt = item.name;
+
+  const optionsIdx = sampleOptions(dataIdx);
+  optionsEl.innerHTML = '';
+  optionsIdx.forEach((idx, n)=>{
+    const opt = DATA[idx];
+    const btn = document.createElement('button');
+    btn.className = 'optionBtn';
+    btn.innerHTML = `
+      <span class="optionLabel">${opt.name}</span>
+      <span class="pill">Opción ${n+1}</span>
+    `;
+    btn.addEventListener('click', ()=>{ handleAnswer(idx === dataIdx, btn, item); });
+    optionsEl.appendChild(btn);
+  });
+
+  qPosEl.textContent = (qIndex+1);
+  triedWrong = false;
+}
+
+function handleAnswer(isCorrect, btn, item){
+  const all = [...document.querySelectorAll('.optionBtn')];
+  all.forEach(b=>b.disabled = true);
+
+  if(isCorrect){
+    btn.classList.add('correct');
+    confettiBurst();
+    speak(item.speak || item.name);
+
+    if(!triedWrong){ firstTryHits.push(item.name); }
+    else { needPractice.push(item.name); }
+    updateScoreUI();
+
+    setTimeout(()=>{ nextQuestion(); }, 650);
+  } else {
+    btn.classList.add('wrong');
+    triedWrong = true;
+    setTimeout(()=>{ all.forEach(b=>{ if(!b.classList.contains('correct')) b.disabled = false; }); }, 200);
+  }
+}
+
+function updateScoreUI(){
+  sOkEl.textContent = firstTryHits.length;
+  sPracticeEl.textContent = needPractice.length;
+}
+
+function nextQuestion(){
+  qIndex++;
+  if(qIndex >= order.length){ showFinal(); } else { renderQuestion(); }
+}
+
+function showFinal(){
+  listOk.innerHTML = firstTryHits.length ? firstTryHits.map(n=>`<li>${n}</li>`).join('') : '<li>(Ninguna)</li>';
+  listPractice.innerHTML = needPractice.length ? needPractice.map(n=>`<li>${n}</li>`).join('') : '<li>(Ninguna)</li>';
+  modalFinal.classList.add('active');
+  confettiBurst();
+}
+
+// ===== PDF =====
+function generarPDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit:'pt', format:'a4' });
+  const margin = 56;
+  const line = 18;
+  let y = margin;
+
+  const fecha = new Date();
+  const fechaStr = fecha.toLocaleDateString('es-PR', { year:'numeric', month:'long', day:'numeric' });
+
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(16);
+  doc.text('Resumen — Juego de Nombres de Herramientas', margin, y); y+=line;
+  doc.setFont('helvetica','normal');
+  doc.setFontSize(11);
+  doc.text(`Fecha: ${fechaStr}`, margin, y); y+=line*1.2;
+
+  doc.setFont('helvetica','bold'); doc.text('Correctas al primer intento:', margin, y); y+=line;
+  doc.setFont('helvetica','normal');
+  if(firstTryHits.length===0){ doc.text('• (Ninguna)', margin+14, y); y+=line; }
+  else{
+    firstTryHits.forEach(n=>{ doc.text('• '+n, margin+14, y); y+=line; if(y>760){doc.addPage(); y=margin;} });
+  }
+  y+=line*.5;
+  doc.setFont('helvetica','bold'); doc.text('Necesitan práctica:', margin, y); y+=line;
+  doc.setFont('helvetica','normal');
+  if(needPractice.length===0){ doc.text('• (Ninguna)', margin+14, y); y+=line; }
+  else{
+    needPractice.forEach(n=>{ doc.text('• '+n, margin+14, y); y+=line; if(y>760){doc.addPage(); y=margin;} });
+  }
+
+  doc.save(`Resumen_Herramientas_${fecha.toISOString().slice(0,10)}.pdf`);
+}
+
+// ===== Settings (voz) =====
+function loadVoicesIntoSelect(){
+  const voices = speechSynthesis.getVoices();
+  const esVoices = voices.filter(v => (v.lang||'').toLowerCase().startsWith('es'));
+  voiceSelect.innerHTML = '';
+  if(esVoices.length===0){
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'No hay voces en español';
+    voiceSelect.appendChild(opt);
+    return;
+  }
+  esVoices.forEach(v=>{
+    const opt = document.createElement('option');
+    opt.value = v.voiceURI;
+    opt.textContent = `${v.name} — ${v.lang}`;
+    voiceSelect.appendChild(opt);
+  });
+
+  const stored = JSON.parse(localStorage.getItem('voicePrefs')||'{}');
+  if(stored.voiceURI){ voiceSelect.value = stored.voiceURI; }
+  rateInput.value = stored.rate ?? 1;
+  pitchInput.value = stored.pitch ?? 1;
+}
+speechSynthesis.onvoiceschanged = ()=>loadVoicesIntoSelect();
+
+// ===== Listeners =====
+document.getElementById('btnReiniciar').addEventListener('click', ()=>{ buildOrder(); renderQuestion(); });
+document.getElementById('btnDescargar').addEventListener('click', generarPDF);
+document.getElementById('btnSettings').addEventListener('click', ()=>{ modalSettings.classList.add('active'); loadVoicesIntoSelect(); });
+document.getElementById('closeSettings').addEventListener('click', ()=> modalSettings.classList.remove('active'));
+
+btnProbar.addEventListener('click', ()=>{
+  const utter = new SpeechSynthesisUtterance("Probando voz en español");
+  const voices = speechSynthesis.getVoices();
+  const v = voices.find(v=>v.voiceURI===voiceSelect.value) || voices.find(v=>v.lang?.toLowerCase().startsWith('es'));
+  if(v) utter.voice = v;
+  utter.rate = Number(rateInput.value);
+  utter.pitch = Number(pitchInput.value);
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utter);
+});
+
+btnGuardar.addEventListener('click', ()=>{
+  const prefs = { voiceURI: voiceSelect.value || null, rate: Number(rateInput.value)||1, pitch: Number(pitchInput.value)||1 };
+  localStorage.setItem('voicePrefs', JSON.stringify(prefs));
+  modalSettings.classList.remove('active');
+});
+
+document.getElementById('closeFinal').addEventListener('click', ()=> modalFinal.classList.remove('active'));
+finalRestart.addEventListener('click', ()=>{ modalFinal.classList.remove('active'); buildOrder(); renderQuestion(); });
+finalPDF.addEventListener('click', generarPDF);
+
+// ===== Install (PWA) =====
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e)=>{
+  e.preventDefault();
+  deferredPrompt = e;
+});
+btnInstalar.addEventListener('click', async ()=>{
+  if(deferredPrompt){
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+  } else {
+    alert("Si no aparece el diálogo, añade esta página a tu pantalla de inicio desde el navegador.");
+  }
+});
+
+// ===== Init =====
+(function init(){
+  buildOrder();
+  renderQuestion();
+  if(speechSynthesis.getVoices().length) loadVoicesIntoSelect();
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', ()=>{
+      navigator.serviceWorker.register('./service-worker.js');
+    });
+  }
+})();
+</script>
+</body>
+</html>
